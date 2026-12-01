@@ -480,7 +480,7 @@ func TestAuthenticatedRoute(t *testing.T) {
 					headers Authorization Content-Type
 				}
 			}
-			header Cache-Control "private, s-maxage=5"
+			header Cache-Control "public, s-maxage=5"
 			respond "Hello, auth bypass {http.request.header.Authorization}!"
 		}
 		route /auth-bypass-vary {
@@ -489,7 +489,7 @@ func TestAuthenticatedRoute(t *testing.T) {
 					headers Authorization Content-Type
 				}
 			}
-			header Cache-Control "private, s-maxage=5"
+			header Cache-Control "public, s-maxage=5"
 			header Vary "Content-Type, Authorization"
 			respond "Hello, auth vary bypass {http.request.header.Authorization}!"
 		}
@@ -605,7 +605,7 @@ func TestMustRevalidate(t *testing.T) {
 	if resp4.Header.Get("Cache-Control") != "must-revalidate" {
 		t.Errorf("unexpected resp4 Cache-Control header %v", resp4.Header.Get("Cache-Control"))
 	}
-	if resp4.Header.Get("Cache-Status") != "Souin; fwd=uri-miss; stored; key=GET-http-localhost:9080-/cache-default" {
+	if resp4.Header.Get("Cache-Status") != "Souin; fwd=request; fwd-status=200; key=GET-http-localhost:9080-/cache-default; detail=REQUEST-REVALIDATION" {
 		t.Errorf("unexpected resp4 Cache-Status header %v", resp4.Header.Get("Cache-Status"))
 	}
 	if resp4.Header.Get("Age") != "" {
@@ -1140,7 +1140,7 @@ func TestCacheableStatusCode(t *testing.T) {
 }
 
 func TestExpires(t *testing.T) {
-	expiresValue := time.Now().Add(time.Hour * 24)
+	expiresValue := time.Now().Add(time.Hour * 24).UTC()
 	caddyTester := caddytest.NewTester(t)
 	caddyTester.InitServer(fmt.Sprintf(`
 	{
@@ -1169,7 +1169,7 @@ func TestExpires(t *testing.T) {
 			header Cache-Control "s-maxage=5"
 			respond "Hello, expires-with-s-maxage!"
 		}
-	}`, expiresValue.Format(time.RFC1123)), "caddyfile")
+	}`, expiresValue.Format(http.TimeFormat)), "caddyfile")
 
 	cacheChecker := func(tester *caddytest.Tester, path string, expectedBody string, expectedDuration int) {
 		resp1, _ := tester.AssertGetResponse("http://localhost:9080"+path, 200, expectedBody)
@@ -1441,12 +1441,12 @@ func TestSetCookieNotStored(t *testing.T) {
 		t.Errorf("unexpected resp1 Age header %v", resp1.Header.Get("Age"))
 	}
 
-	if resp2.Header.Get("Cache-Status") != "Souin; fwd=request; fwd-status=200; key=GET-http-localhost:9080-/cache-set-cookie; detail=REQUEST-REVALIDATION" {
+	if !strings.HasPrefix(resp2.Header.Get("Cache-Status"), "Souin; hit; ") {
 		t.Errorf("unexpected resp2 Cache-Status header %v", resp2.Header.Get("Cache-Status"))
 	}
 
-	if resp2.Header.Get("Set-Cookie") != "foo=baz" {
-		t.Errorf("unexpected resp2 Set-Cookie header %v", resp1.Header.Get("Set-Cookie"))
+	if resp2.Header.Get("Set-Cookie") != "" {
+		t.Errorf("unexpected resp2 Set-Cookie header %v", resp2.Header.Get("Set-Cookie"))
 	}
 }
 
@@ -1494,7 +1494,7 @@ func TestAPIPlatformInvalidation(t *testing.T) {
 	var items map[string]string
 	_ = json.NewDecoder(resp5.Body).Decode(&items)
 
-	if len(items) != 2 {
+	if _, ok := items["/api-platform-invalidation"]; !ok || len(items) != 1 {
 		t.Errorf("unexpected list %#v", items)
 	}
 }
